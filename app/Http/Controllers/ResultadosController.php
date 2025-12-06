@@ -5,11 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
 
 class ResultadosController extends Controller
 {
     private $baseUrl = 'https://api.openf1.org/v1';
-    private $cacheDuration = 60; // 1 minuto en segundos
+    
+    // ⚡ CAMBIO CRÍTICO: Aumentar caché a 6 horas (21600 segundos)
+    // Los datos de clasificación solo cambian cuando hay una carrera (1 vez por semana)
+    private $cacheDuration = 21600; // 6 horas
+    
+    // Caché más corto para sesiones individuales (30 minutos)
+    private $sessionCacheDuration = 1800; // 30 minutos
 
     /**
      * Obtener datos de una sesión específica
@@ -26,7 +34,8 @@ class ResultadosController extends Controller
 
         $cacheKey = "session_{$countryName}_{$sessionType}_{$year}";
 
-        $data = Cache::remember($cacheKey, $this->cacheDuration, function () use ($countryName, $sessionType, $year) {
+        // Usar caché más corto para sesiones individuales
+        $data = Cache::remember($cacheKey, $this->sessionCacheDuration, function () use ($countryName, $sessionType, $year) {
             try {
                 // 1. Obtener sesión
                 $sesion = $this->obtenerSesionPorTipo($countryName, $sessionType, $year);
@@ -119,7 +128,7 @@ class ResultadosController extends Controller
 
     /**
      * ====================================================
-     * NUEVO MÉTODO 1: Obtener la última carrera disputada
+     * MÉTODO 1: Obtener la última carrera disputada
      * ====================================================
      */
     public function obtenerUltimaCarrera(Request $request)
@@ -128,10 +137,11 @@ class ResultadosController extends Controller
         
         $cacheKey = "ultima_carrera_{$year}";
 
+        // Usar caché largo (6 horas)
         $data = Cache::remember($cacheKey, $this->cacheDuration, function () use ($year) {
             try {
                 // 1. Obtener todas las carreras del año
-                $response = Http::get("{$this->baseUrl}/sessions", [
+                $response = Http::timeout(10)->get("{$this->baseUrl}/sessions", [
                     'year' => $year,
                     'session_name' => 'Race'
                 ]);
@@ -210,7 +220,7 @@ class ResultadosController extends Controller
 
     /**
      * ====================================================
-     * NUEVO MÉTODO 2: Clasificación general de pilotos
+     * MÉTODO 2: Clasificación general de pilotos (OPTIMIZADO)
      * ====================================================
      */
     public function obtenerClasificacionPilotos(Request $request)
@@ -219,10 +229,11 @@ class ResultadosController extends Controller
         
         $cacheKey = "clasificacion_pilotos_{$year}";
 
+        // ⚡ CACHÉ DE 6 HORAS - Solo se actualiza cuando hay una carrera nueva
         $data = Cache::remember($cacheKey, $this->cacheDuration, function () use ($year) {
             try {
                 // 1. Obtener todas las carreras disputadas
-                $response = Http::get("{$this->baseUrl}/sessions", [
+                $response = Http::timeout(10)->get("{$this->baseUrl}/sessions", [
                     'year' => $year,
                     'session_name' => 'Race'
                 ]);
@@ -248,8 +259,18 @@ class ResultadosController extends Controller
                 
                 foreach ($carrerasPasadas as $carrera) {
                     $sessionKey = $carrera['session_key'];
-                    $posiciones = $this->obtenerResultadosCarrera($sessionKey);
-                    $datosPilotos = $this->obtenerPilotos($sessionKey);
+                    
+                    // Usar caché también para cada carrera individual
+                    $cacheKeyCarrera = "carrera_resultados_{$sessionKey}";
+                    $datosCarrera = Cache::remember($cacheKeyCarrera, $this->cacheDuration, function () use ($sessionKey) {
+                        return [
+                            'posiciones' => $this->obtenerResultadosCarrera($sessionKey),
+                            'pilotos' => $this->obtenerPilotos($sessionKey)
+                        ];
+                    });
+
+                    $posiciones = $datosCarrera['posiciones'];
+                    $datosPilotos = $datosCarrera['pilotos'];
 
                     foreach ($posiciones as $pos) {
                         $driverNum = $pos['driver_number'];
@@ -285,6 +306,7 @@ class ResultadosController extends Controller
                 return $clasificacion;
 
             } catch (\Exception $e) {
+                Log::error('Error en obtenerClasificacionPilotos: ' . $e->getMessage());
                 return [];
             }
         });
@@ -294,7 +316,7 @@ class ResultadosController extends Controller
 
     /**
      * ====================================================
-     * NUEVO MÉTODO 3: Clasificación general de equipos
+     * MÉTODO 3: Clasificación general de equipos (OPTIMIZADO)
      * ====================================================
      */
     public function obtenerClasificacionEquipos(Request $request)
@@ -303,10 +325,11 @@ class ResultadosController extends Controller
         
         $cacheKey = "clasificacion_equipos_{$year}";
 
+        // ⚡ CACHÉ DE 6 HORAS - Solo se actualiza cuando hay una carrera nueva
         $data = Cache::remember($cacheKey, $this->cacheDuration, function () use ($year) {
             try {
                 // 1. Obtener todas las carreras disputadas
-                $response = Http::get("{$this->baseUrl}/sessions", [
+                $response = Http::timeout(10)->get("{$this->baseUrl}/sessions", [
                     'year' => $year,
                     'session_name' => 'Race'
                 ]);
@@ -332,8 +355,18 @@ class ResultadosController extends Controller
                 
                 foreach ($carrerasPasadas as $carrera) {
                     $sessionKey = $carrera['session_key'];
-                    $posiciones = $this->obtenerResultadosCarrera($sessionKey);
-                    $pilotos = $this->obtenerPilotos($sessionKey);
+                    
+                    // Reutilizar caché de carreras del método anterior
+                    $cacheKeyCarrera = "carrera_resultados_{$sessionKey}";
+                    $datosCarrera = Cache::remember($cacheKeyCarrera, $this->cacheDuration, function () use ($sessionKey) {
+                        return [
+                            'posiciones' => $this->obtenerResultadosCarrera($sessionKey),
+                            'pilotos' => $this->obtenerPilotos($sessionKey)
+                        ];
+                    });
+
+                    $posiciones = $datosCarrera['posiciones'];
+                    $pilotos = $datosCarrera['pilotos'];
 
                     foreach ($posiciones as $pos) {
                         $piloto = collect($pilotos)->firstWhere('driver_number', $pos['driver_number']);
@@ -370,6 +403,7 @@ class ResultadosController extends Controller
                 return $clasificacion;
 
             } catch (\Exception $e) {
+                Log::error('Error en obtenerClasificacionEquipos: ' . $e->getMessage());
                 return [];
             }
         });
@@ -378,12 +412,12 @@ class ResultadosController extends Controller
     }
 
     // ==========================================
-    // MÉTODOS PRIVADOS (sin cambios)
+    // MÉTODOS PRIVADOS
     // ==========================================
 
     private function obtenerSesionPorTipo($countryName, $sessionType, $year)
     {
-        $response = Http::get("{$this->baseUrl}/sessions", [
+        $response = Http::timeout(10)->get("{$this->baseUrl}/sessions", [
             'year' => $year,
             'country_name' => $countryName,
             'session_name' => $sessionType,
@@ -399,7 +433,7 @@ class ResultadosController extends Controller
 
     private function obtenerResultadosCarrera($sessionKey)
     {
-        $response = Http::get("{$this->baseUrl}/position", [
+        $response = Http::timeout(10)->get("{$this->baseUrl}/position", [
             'session_key' => $sessionKey,
         ]);
 
@@ -436,7 +470,7 @@ class ResultadosController extends Controller
 
     private function obtenerPilotos($sessionKey)
     {
-        $response = Http::get("{$this->baseUrl}/drivers", [
+        $response = Http::timeout(10)->get("{$this->baseUrl}/drivers", [
             'session_key' => $sessionKey,
         ]);
 
@@ -445,7 +479,7 @@ class ResultadosController extends Controller
 
     private function obtenerIntervalos($sessionKey)
     {
-        $response = Http::get("{$this->baseUrl}/intervals", [
+        $response = Http::timeout(10)->get("{$this->baseUrl}/intervals", [
             'session_key' => $sessionKey,
         ]);
 
@@ -473,7 +507,7 @@ class ResultadosController extends Controller
 
     private function obtenerVueltas($sessionKey)
     {
-        $response = Http::get("{$this->baseUrl}/laps", [
+        $response = Http::timeout(10)->get("{$this->baseUrl}/laps", [
             'session_key' => $sessionKey,
         ]);
 
