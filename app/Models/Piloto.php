@@ -1,5 +1,5 @@
 <?php
-
+//BBDD columnas de los pilotos
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,7 +32,7 @@ class Piloto extends Model
         'ultimos_resultados',
     ];
 
-    protected $casts = [
+    protected $casts = [ //casting de tipo de datos, para asegurarnos que los datos son devueltos en el tipo de dato que queremos
         'fecha_nacimiento' => 'date',
         'victorias' => 'integer',
         'podios' => 'integer',

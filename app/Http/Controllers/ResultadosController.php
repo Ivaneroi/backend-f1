@@ -12,16 +12,14 @@ class ResultadosController extends Controller
 {
     private $baseUrl = 'https://api.openf1.org/v1';
     
-    // ⚡ CAMBIO CRÍTICO: Aumentar caché a 6 horas (21600 segundos)
+    //Aumentamos caché a 6 horas (21600 segundos)
     // Los datos de clasificación solo cambian cuando hay una carrera (1 vez por semana)
     private $cacheDuration = 21600; // 6 horas
     
     // Caché más corto para sesiones individuales (30 minutos)
     private $sessionCacheDuration = 1800; // 30 minutos
 
-    /**
-     * Obtener datos de una sesión específica
-     */
+   //Obtenemos datos de una sesion específica
     public function obtenerDatosSesion(Request $request)
     {
         $countryName = $request->query('country');
@@ -34,10 +32,10 @@ class ResultadosController extends Controller
 
         $cacheKey = "session_{$countryName}_{$sessionType}_{$year}";
 
-        // Usar caché más corto para sesiones individuales
+        // Usamos un caché más corto para sesiones individuales
         $data = Cache::remember($cacheKey, $this->sessionCacheDuration, function () use ($countryName, $sessionType, $year) {
             try {
-                // 1. Obtener sesión
+                // 1. Se Obtiene sesión
                 $sesion = $this->obtenerSesionPorTipo($countryName, $sessionType, $year);
                 
                 if (!$sesion) {
@@ -47,7 +45,7 @@ class ResultadosController extends Controller
                 $sessionKey = $sesion['session_key'];
                 $esCarrera = $sessionType === 'Race';
 
-                // 2. Obtener datos en paralelo
+                // 2. Obtenemos datos en paralelo
                 $posiciones = $this->obtenerResultadosCarrera($sessionKey);
                 $pilotos = $this->obtenerPilotos($sessionKey);
                 
@@ -64,7 +62,7 @@ class ResultadosController extends Controller
                     return ['error' => 'No hay datos de clasificación'];
                 }
 
-                // 3. Construir resultados
+                // 3. Construimos los resultados
                 $resultados = array_map(function ($pos) use ($pilotos, $intervalos, $vueltas, $esCarrera, $posiciones, $sessionType) {
                     $piloto = collect($pilotos)->firstWhere('driver_number', $pos['driver_number']);
                     
@@ -126,11 +124,7 @@ class ResultadosController extends Controller
         return response()->json($data);
     }
 
-    /**
-     * ====================================================
-     * MÉTODO 1: Obtener la última carrera disputada
-     * ====================================================
-     */
+   //Obtenemos la última carrera disputada
     public function obtenerUltimaCarrera(Request $request)
     {
         $year = $request->query('year', 2025);
@@ -218,18 +212,14 @@ class ResultadosController extends Controller
         return response()->json($data);
     }
 
-    /**
-     * ====================================================
-     * MÉTODO 2: Clasificación general de pilotos (OPTIMIZADO)
-     * ====================================================
-     */
+     //Clasificación general de piloto, guarda en el caché durante 6 horas la info de clasificaicone sgenerale s de los pilotos para reducir el tiempo de espera
+   
     public function obtenerClasificacionPilotos(Request $request)
     {
         $year = $request->query('year', 2025);
         
         $cacheKey = "clasificacion_pilotos_{$year}";
 
-        // ⚡ CACHÉ DE 6 HORAS - Solo se actualiza cuando hay una carrera nueva
         $data = Cache::remember($cacheKey, $this->cacheDuration, function () use ($year) {
             try {
                 // 1. Obtener todas las carreras disputadas
@@ -314,11 +304,7 @@ class ResultadosController extends Controller
         return response()->json($data);
     }
 
-    /**
-     * ====================================================
-     * MÉTODO 3: Clasificación general de equipos (OPTIMIZADO)
-     * ====================================================
-     */
+  //Lo mismo, guarda los puntos de los equipos 6 horas
     public function obtenerClasificacionEquipos(Request $request)
     {
         $year = $request->query('year', 2025);
@@ -411,9 +397,7 @@ class ResultadosController extends Controller
         return response()->json($data);
     }
 
-    // ==========================================
-    // MÉTODOS PRIVADOS
-    // ==========================================
+
 
     private function obtenerSesionPorTipo($countryName, $sessionType, $year)
     {

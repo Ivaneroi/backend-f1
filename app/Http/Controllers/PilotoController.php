@@ -8,11 +8,11 @@ use Illuminate\Http\Request;
 class PilotoController extends Controller
 {
     /**
-     * Obtener todos los pilotos (para la lista)
+     * Obtener todos los pilotos (para la lista en la pestaña "pilotos")
      */
     public function index()
     {
-        $pilotos = Piloto::select('id', 'nombre_completo', 'apellido', 'slug', 'foto')
+        $pilotos = Piloto::select('id', 'nombre_completo', 'apellido', 'slug', 'foto') //datos que queremos coger de la BBDD acerca de los pilotos 
             ->orderBy('nombre_completo', 'asc')
             ->get();
 
@@ -22,9 +22,8 @@ class PilotoController extends Controller
             ->header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     }
 
-    /**
-     * Obtener un piloto específico por slug (para la página individual)
-     */
+    //Obtenemos un piloto específico por slug (para la página individual)
+
     public function show($slug)
     {
         $piloto = Piloto::where('slug', $slug)->first();

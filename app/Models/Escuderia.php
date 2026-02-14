@@ -1,5 +1,5 @@
 <?php
-
+//BBDD columnas de los equipos
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -33,7 +33,7 @@ class Escuderia extends Model
         'resultados_historicos',
     ];
 
-    protected $casts = [
+    protected $casts = [ //casting de tipo de datos, para asegurarnos que los datos son devueltos en el tipo de dato que queremos
         'campeonatos_constructores' => 'integer',
         'campeonatos_pilotos' => 'integer',
         'victorias_totales' => 'integer',
